@@ -25,7 +25,7 @@ Entren con el botón rápido de su rol o con correo/contraseña. Todos usan la c
 - Seguridad: scrypt, CSRF, cookie httpOnly, bloqueo por intentos, 2FA TOTP, RBAC, CORS/CSP/Helmet, cifrado de secretos y bitácora de auditoría.
 - Webhooks: `/api/webhooks/whatsapp`, `/api/webhooks/meta/lead`, `/api/webhooks/leads` (API key), `/api/webhooks/twilio/voice`.
 
-**Repositorio:** https://github.com/webi88/tayco-crm (pendiente replicar en la cuenta `thejoegom` cuando se autorice GitHub en el equipo; el código y el deploy ya están completos).
+**Repositorio:** https://github.com/thejoegom/tayco-crm-mvp
 
 Cualquier llave o variable de entorno se agrega en Railway → Variables o desde Configuración → Integraciones. La guía completa está en el README del repo.
 

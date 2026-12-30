@@ -8,7 +8,7 @@
 ## 1. Accesos demo
 
 **URL de la app (Railway, demo en vivo):** https://tayco-crm-production.up.railway.app
-**Repositorio GitHub:** ver la sección [Enlace y despliegue](#11-enlace-y-despliegue) al final de este documento.
+**Repositorio GitHub:** https://github.com/thejoegom/tayco-crm-mvp
 
 | Rol | Nombre | Correo | Contraseña | Qué probar |
 |---|---|---|---|---|
@@ -187,6 +187,6 @@ Agenda + sincronización con Google Calendar · campañas masivas/mailing · cot
 | **App demo en vivo** | https://tayco-crm-production.up.railway.app |
 | **Healthcheck** | https://tayco-crm-production.up.railway.app/api/health |
 | **Proyecto Railway** | https://railway.com/project/47df2191-88ed-42b5-9cb1-089c54bc156e |
-| **Repositorio GitHub** | https://github.com/webi88/tayco-crm (respaldo; la cuenta `thejoegom` requiere autorización de GitHub para recibir el push — ver `docs/ACCESOS_DEMO.md`) |
+| **Repositorio GitHub** | https://github.com/thejoegom/tayco-crm-mvp |
 
 Variables configuradas en Railway: `NODE_ENV=production`, `DEMO_MODE=true`, `COOKIE_SECURE=true`, `SESSION_SECRET` y `ENCRYPTION_KEY` aleatorios de 64 caracteres, `APP_URL=https://tayco-crm-production.up.railway.app`. Para conectar integraciones en vivo agrega las llaves de la sección 3 en Railway → Variables (o desde Configuración → Integraciones en la app).
