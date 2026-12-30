@@ -9,7 +9,7 @@ const TABS = [
   { id: 'marketing', label: 'Marketing', roles: ['admin', 'marketing', 'gerencia', 'direccion'] },
   { id: 'ventas', label: 'Ventas', roles: ['admin', 'marketing', 'gerencia', 'direccion'] },
   { id: 'direccion', label: 'Dirección', roles: ['admin', 'marketing', 'gerencia', 'direccion'] },
-  { id: 'ia', label: 'IA & Seguimiento', roles: ['admin', 'marketing', 'gerencia', 'direccion'] },
+  { id: 'ia', label: 'IA & Seguimiento', short: 'IA', roles: ['admin', 'marketing', 'gerencia', 'direccion'] },
 ];
 const CH_COLORS = { fb: '#1877F2', ig: '#D6249F', wa: '#25D366', ga: '#F4B860', web: '#64748B', manual: '#94A3B8', tt: '#101828', portal: '#7C3AED' };
 
@@ -68,7 +68,7 @@ export default function Dashboards() {
         </div>
       </div>
 
-      <div className="tabs">{allowedTabs.map(t => <button key={t.id} className={cx('tab', tab === t.id && 'active')} onClick={() => { setTab(t.id); setData(null); }}>{t.label}</button>)}</div>
+      <div className="tabs">{allowedTabs.map(t => <button key={t.id} className={cx('tab', tab === t.id && 'active')} onClick={() => { setTab(t.id); setData(null); }}><span className="hide-xs">{t.label}</span><span className="show-xs">{t.short || t.label}</span></button>)}</div>
 
       {loading || !data ? <div className="stack"><div className="kpi-grid">{[1,2,3,4,5,6].map(i => <div key={i} className="skeleton" style={{ height: 92 }} />)}</div><div className="grid-2"><div className="skeleton" style={{ height: 300 }} /><div className="skeleton" style={{ height: 300 }} /></div></div> : (
         <>
@@ -101,7 +101,7 @@ function Marketing({ data, channelFilter, setChannelFilter }) {
       </div>
       <div className="kpi-grid">
         <Kpi label="Leads nuevos" value={num(k.leads)} sub={k.leadsDelta !== null ? `${k.leadsDelta >= 0 ? '▲' : '▼'} ${Math.abs(k.leadsDelta)} % vs mes anterior` : 'sin comparativo'} tone={k.leadsDelta < 0 ? 'bad' : ''} />
-        <Kpi label="Inversión" value={money(k.investment, true)} sub={`presupuesto del mes`} tone="neutral" />
+        <Kpi label="Inversión" value={money(k.investment, true)} sub={k.fixedCosts ? `incluye ${money(k.fixedCosts, true)} fijos · pauta ${money(k.mediaSpend, true)}` : 'presupuesto del mes · solo pauta'} tone="neutral" />
         <Kpi label="CPL promedio" value={k.cpl ? money(k.cpl, true) : '—'} sub={k.cplDelta !== null ? `${k.cplDelta <= 0 ? '▼' : '▲'} ${Math.abs(k.cplDelta)} % vs mes anterior` : 'sin comparativo'} tone={k.cplDelta > 0 ? 'bad' : ''} />
         <Kpi label="Conversión a visita" value={`${k.visitRate} %`} sub="leads que llegan a Visita o más" tone="neutral" />
         <Kpi label="Ganados" value={num(k.won)} sub={`tasa de cierre ${k.conversion} %`} tone="neutral" />
@@ -175,7 +175,7 @@ function Marketing({ data, channelFilter, setChannelFilter }) {
               </tbody>
             </table>
           </div>
-          <div className="tiny muted mt8">CPL = inversión del mes ÷ leads atribuidos. “—” = sin presupuesto asignado.</div>
+          <div className="tiny muted mt8">CPL por canal = pauta del canal ÷ leads atribuidos (sin gastos fijos). “—” = sin presupuesto asignado.</div>
         </div>
       </div>
 
@@ -194,7 +194,7 @@ function Marketing({ data, channelFilter, setChannelFilter }) {
             </tbody>
           </table>
         </div>
-        <div style={{ padding: '10px 18px 16px 18px' }} className="tiny muted">Últimos 90 días: {data.duplicates.last90} leads · {data.duplicates.merged} toques duplicados fusionados. Los presupuestos se administran en Campañas.</div>
+        <div style={{ padding: '10px 18px 16px 18px' }} className="tiny muted">CPL y costo por ganado por campaña = presupuesto de la campaña ÷ resultado (sin gastos fijos). Últimos 90 días: {data.duplicates.last90} leads · {data.duplicates.merged} toques duplicados fusionados. Los presupuestos y gastos fijos se administran en Campañas.</div>
       </div>
     </>
   );

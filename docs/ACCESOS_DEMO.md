@@ -18,3 +18,7 @@
 - **Google OAuth:** el botón “Continuar con Google” ya está en el login; se activa al definir `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` y `GOOGLE_REDIRECT_URI=https://tayco-crm-production.up.railway.app/api/oauth/google_oauth/callback`.
 
 **Seguridad activa:** scrypt, cookie httpOnly + SameSite, CSRF por sesión, bloqueo tras 5 intentos, rate limiting, 2FA TOTP, RBAC en backend, cifrado AES-256-GCM de credenciales, Helmet/CSP/HSTS, bitácora de auditoría.
+
+**PWA:** la app es instalable (manifest + service worker). En escritorio o Android usa “Instalar app” en el menú lateral / “Más”; en iPhone: Compartir → Agregar a pantalla de inicio. Si se corta la conexión aparece el indicador “Sin conexión · datos en caché”.
+
+**Nuevo en esta versión:** Pipeline con pronóstico, % de probabilidad y alertas de estancadas; Leads con archivados y chip “Regresó”; Campañas con Gastos fijos de marketing que se suman al CPL; Configuración con pestañas General (marca/contacto) e Integraciones; Conversaciones con conteo de mensajes y chip IA activa.

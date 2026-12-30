@@ -1,0 +1,37 @@
+{
+  "name": "Tayco CRM",
+  "short_name": "Tayco",
+  "description": "CRM inmobiliario con IA para Grupo Tayco: leads, pipeline, conversaciones, dashboards y biblioteca.",
+  "start_url": "/#/mi-dia",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#07252B",
+  "theme_color": "#07252B",
+  "lang": "es-MX",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    {
+      "name": "Mi día",
+      "short_name": "Mi día",
+      "url": "/#/mi-dia",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Leads",
+      "short_name": "Leads",
+      "url": "/#/leads",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Conversaciones",
+      "short_name": "Conversaciones",
+      "url": "/#/conversaciones",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}

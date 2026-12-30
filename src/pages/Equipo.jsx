@@ -62,7 +62,7 @@ export default function Equipo() {
         {tab === 'guardias' && perms.editGuardias && <div className="page-actions"><button className="btn primary" onClick={saveGuardias} disabled={busy || !dirty}><Save size={16} /> {busy ? 'Guardando…' : dirty ? 'Guardar guardias' : 'Sin cambios'}</button></div>}
       </div>
       <div className="tabs">
-        {[['guardias', 'Guardias y ruleta'], ['usuarios', 'Usuarios'], ['grupos', 'Grupos de asignación'], ['duplicados', 'Detección de duplicados']].map(([k, l]) => <button key={k} className={cx('tab', tab === k && 'active')} onClick={() => setTab(k)}>{l}</button>)}
+        {[['guardias', 'Guardias y ruleta', 'Guardias'], ['usuarios', 'Usuarios', 'Usuarios'], ['grupos', 'Grupos de asignación', 'Grupos'], ['duplicados', 'Detección de duplicados', 'Duplicados']].map(([k, l, s]) => <button key={k} className={cx('tab', tab === k && 'active')} onClick={() => setTab(k)}><span className="hide-xs">{l}</span><span className="show-xs">{s}</span></button>)}
       </div>
 
       {tab === 'guardias' && (

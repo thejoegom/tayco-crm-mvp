@@ -3,7 +3,7 @@ import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import {
   Sun, Users, KanbanSquare, MessageCircle, FolderOpen, BarChart3, Megaphone, Building2, Workflow, UserCog, Settings2,
   Search, Bell, Plus, Menu, PanelLeftClose, PanelLeftOpen, LogOut, ShieldCheck, MoreHorizontal, Sparkles, Phone,
-  CheckCheck, X, QrCode, Copy, LifeBuoy, User, Building, CheckCircle2, Trash2
+  CheckCheck, X, QrCode, Copy, LifeBuoy, User, Building, CheckCircle2, Trash2, Download, WifiOff
 } from 'lucide-react';
 import { api } from '../api';
 import { useAuth } from '../auth';
@@ -49,9 +49,42 @@ export default function Shell({ children }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [newLeadOpen, setNewLeadOpen] = useState(false);
   const [unread, setUnread] = useState(meta?.unread || 0);
+  const [deferredPrompt, setDeferredPrompt] = useState(null);
+  const [standalone, setStandalone] = useState(() => typeof window !== 'undefined' && (window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true));
+  const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine !== false));
+  const isIOS = typeof navigator !== 'undefined' && /iphone|ipad|ipod/i.test(navigator.userAgent || '');
 
   useEffect(() => { setUnread(meta?.unread || 0); }, [meta?.unread]);
+  useEffect(() => {
+    const b = meta?.brand || {}; const root = document.documentElement;
+    if (/^#[0-9a-f]{6}$/i.test(b.primary || '')) root.style.setProperty('--teal', b.primary);
+    if (/^#[0-9a-f]{6}$/i.test(b.accent || '')) root.style.setProperty('--amber', b.accent);
+  }, [meta?.brand?.primary, meta?.brand?.accent]);
+  useEffect(() => {
+    const onBip = (e) => { e.preventDefault(); setDeferredPrompt(e); };
+    const onInstalled = () => { setDeferredPrompt(null); setStandalone(true); };
+    const onOnline = () => setOnline(true); const onOffline = () => setOnline(false);
+    window.addEventListener('beforeinstallprompt', onBip); window.addEventListener('appinstalled', onInstalled);
+    window.addEventListener('online', onOnline); window.addEventListener('offline', onOffline);
+    return () => { window.removeEventListener('beforeinstallprompt', onBip); window.removeEventListener('appinstalled', onInstalled); window.removeEventListener('online', onOnline); window.removeEventListener('offline', onOffline); };
+  }, []);
+  const installApp = async () => {
+    if (deferredPrompt) {
+      try { deferredPrompt.prompt(); await deferredPrompt.userChoice; } catch { /* ignore */ }
+      setDeferredPrompt(null);
+      return;
+    }
+    if (isIOS) toast.info('En iPhone: Compartir → Agregar a pantalla de inicio');
+    else toast.info('Usa el menú de tu navegador → Instalar app / Agregar a pantalla de inicio.');
+  };
   useEffect(() => { setMobileOpen(false); setMoreOpen(false); }, [location.pathname]);
+  useEffect(() => { window.scrollTo(0, 0); }, [location.pathname, location.search]);
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKey = (e) => { if (e.key === 'Escape') setMobileOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mobileOpen]);
   useEffect(() => {
     const onNew = () => setNewLeadOpen(true);
     const onKey = (e) => {
@@ -74,8 +107,8 @@ export default function Shell({ children }) {
       {mobileOpen && <div className="modal-backdrop" style={{ zIndex: 44 }} onClick={() => setMobileOpen(false)} />}
       <aside className={cx('sidebar', collapsed && 'collapsed', mobileOpen && 'mobile-open')}>
         <div className="sidebar-head">
-          <div className="brand"><span className="brand-mark">T</span><div className="brand-text"><b>Tayco CRM</b><span>Grupo Tayco · Nodo</span></div></div>
-          <button className="collapse-btn" onClick={toggleCollapse} title={collapsed ? 'Expandir menú' : 'Colapsar menú'} aria-label="Colapsar menú">{collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}</button>
+          <div className="brand"><span className="brand-mark">{meta?.brand?.logoUrl ? <img src={meta.brand.logoUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 10 }} /> : ((meta?.brand?.name || 'Tayco CRM').trim()[0] || 'T').toUpperCase()}</span><div className="brand-text"><b>{meta?.brand?.name || 'Tayco CRM'}</b><span>Grupo Tayco · Nodo</span></div></div>
+          <button className="collapse-btn" onClick={toggleCollapse} title={collapsed ? 'Expandir menú' : 'Colapsar menú'} aria-label={collapsed ? 'Expandir menú' : 'Colapsar menú'}>{collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}</button>
         </div>
         <button className="btn-new-lead" onClick={() => { openNewLead(); setMobileOpen(false); }} title="Nuevo lead"><Plus size={18} /> <span>Nuevo lead</span></button>
         <nav className="side-nav">
@@ -92,6 +125,7 @@ export default function Shell({ children }) {
           ))}
         </nav>
         <div className="side-foot">
+          {!standalone && <button className="btn side-install" onClick={installApp} title="Instalar Tayco CRM como app"><Download size={15} /> Instalar app</button>}
           <div className="side-user" onClick={() => setProfileOpen(true)} title="Mi cuenta y seguridad">
             <Avatar name={user.name} tone="green" />
             <div className="side-user-info"><b>{user.name}</b><span>{meta?.roleLabel || user.role}</span></div>
@@ -106,6 +140,7 @@ export default function Shell({ children }) {
             <Search size={17} /><span className="search-text" style={{ flex: 1, textAlign: 'left' }}>Buscar lead, teléfono, campaña…</span><span className="kbd">Ctrl K</span>
           </button>
           <div className="topbar-spacer" />
+          {!online && <span className="chip amber offline-chip" role="status" title="Sin conexión a internet: mostrando datos en caché"><WifiOff size={13} /> Sin conexión · datos en caché</span>}
           <button className="btn primary sm topbar-desktop-only" onClick={() => openNewLead()}><Plus size={16} /> Nuevo lead</button>
           <button className="icon-btn" onClick={() => setNotifOpen(true)} aria-label="Notificaciones"><Bell size={19} />{unread > 0 && <span className="dot-badge" />}</button>
           <button className="topbar-user" onClick={() => setProfileOpen(true)} aria-label="Cuenta">
@@ -126,7 +161,7 @@ export default function Shell({ children }) {
         <button onClick={() => setMoreOpen(true)}><MoreHorizontal size={20} /><span>Más</span></button>
       </nav>
 
-      <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} groups={groups} onLogout={onLogout} onProfile={() => { setMoreOpen(false); setProfileOpen(true); }} />
+      <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} groups={groups} onLogout={onLogout} onInstall={standalone ? null : installApp} onProfile={() => { setMoreOpen(false); setProfileOpen(true); }} />
 
       <GlobalSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
       <NewLeadModal open={newLeadOpen} onClose={() => setNewLeadOpen(false)} />
@@ -136,12 +171,13 @@ export default function Shell({ children }) {
   );
 }
 
-function MoreSheet({ open, onClose, groups, onLogout, onProfile }) {
+function MoreSheet({ open, onClose, groups, onLogout, onProfile, onInstall }) {
   const navigate = useNavigate();
   return (
     <Drawer open={open} onClose={onClose} title="Más opciones" sub="Todo el CRM, según tu rol">
       <div className="stack">
         <button className="row card soft" style={{ width: '100%', textAlign: 'left', cursor: 'pointer' }} onClick={onProfile}><span className="avatar"><User size={16} /></span><div><b>Mi cuenta y seguridad</b><div className="small muted">Contraseña, 2FA, cerrar sesión</div></div></button>
+        {onInstall && <button className="pend-row" style={{ width: '100%', textAlign: 'left' }} onClick={() => { onClose(); onInstall(); }}><Download size={17} color="#0B7A75" /><div className="grow"><b>Instalar app</b><div className="small muted">Agrega Tayco CRM a tu pantalla de inicio</div></div></button>}
         {groups.map(g => (
           <div key={g.group}>
             <div className="section-label">{g.group}</div>

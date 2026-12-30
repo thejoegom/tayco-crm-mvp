@@ -34,6 +34,8 @@ app.use(helmet({
       imgSrc: ["'self'", 'data:', 'blob:'],
       fontSrc: ["'self'", 'data:'],
       connectSrc: ["'self'"],
+      workerSrc: ["'self'"],
+      manifestSrc: ["'self'"],
       frameAncestors: ["'none'"],
       objectSrc: ["'none'"],
       baseUri: ["'self'"],
@@ -61,6 +63,8 @@ const nowIso = () => new Date().toISOString();
 const all = (sql, ...p) => db.prepare(sql).all(...p);
 const get = (sql, ...p) => db.prepare(sql).get(...p);
 const run = (sql, ...p) => db.prepare(sql).run(...p);
+const getSetting = (key, fallback = null) => { const r = get('SELECT value FROM settings WHERE key = ?', key); return r ? r.value : fallback; };
+const setSetting = (key, value) => run("INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", key, value);
 const clientIp = (req) => (req.headers['x-forwarded-for'] ? String(req.headers['x-forwarded-for']).split(',')[0].trim() : req.socket.remoteAddress);
 const safeUser = (u) => u && ({ id: u.id, name: u.name, email: u.email, role: u.role, title: u.title, phone: u.phone, active: !!u.active, totpEnabled: !!u.totp_enabled });
 const ROLE_LABEL = { admin: 'Administrador', marketing: 'Marketing', gerencia: 'Gerencia', direccion: 'Dirección', vendedor: 'Vendedor' };
@@ -226,6 +230,14 @@ const rolePerms = (role) => ({
   viewDashboards: role !== 'vendedor', manageLibrary: ['admin', 'marketing'].includes(role), viewTeam: ['admin', 'gerencia', 'marketing'].includes(role),
 });
 
+function getBrandSettings() {
+  const s = Object.fromEntries(all("SELECT key, value FROM settings WHERE key LIKE 'brand_%'").map(r => [r.key, r.value]));
+  return {
+    name: s.brand_name || 'Tayco CRM', description: s.brand_description || '', contactEmail: s.brand_contact_email || '', contactPhone: s.brand_contact_phone || '',
+    primary: s.brand_primary || '#0B7A75', accent: s.brand_accent || '#F4B860', logoUrl: s.brand_logo_url || '',
+  };
+}
+
 app.get('/api/meta', requireAuth, (req, res) => {
   const todayWd = ((new Date().getDay() + 6) % 7) + 1;
   const channels = all('SELECT * FROM channels ORDER BY sort');
@@ -237,7 +249,7 @@ app.get('/api/meta', requireAuth, (req, res) => {
   const groups = all("SELECT g.id,g.name,g.color, GROUP_CONCAT(u.name, ', ') AS members FROM groups g LEFT JOIN group_members gm ON gm.group_id=g.id LEFT JOIN users u ON u.id=gm.user_id GROUP BY g.id");
   const myGuardToday = all('SELECT * FROM guardias WHERE user_id = ? AND weekday = ? ORDER BY start_time', req.user.id, todayWd);
   const unread = get('SELECT COUNT(*) AS c FROM notifications WHERE (user_id = ? OR user_id IS NULL) AND read = 0', req.user.id).c;
-  res.json({ user: safeUser(req.user), roleLabel: ROLE_LABEL[req.user.role], perms: rolePerms(req.user.role), channels, stages, tags, developments, users, groups, myGuardToday, todayWd, unread: Number(unread), demoMode: DEMO_MODE, brand: { name: get("SELECT value FROM settings WHERE key='brand_name'")?.value || 'Tayco CRM', primary: get("SELECT value FROM settings WHERE key='brand_primary'")?.value || '#0B7A75', accent: get("SELECT value FROM settings WHERE key='brand_accent'")?.value || '#F4B860' } });
+  res.json({ user: safeUser(req.user), roleLabel: ROLE_LABEL[req.user.role], perms: rolePerms(req.user.role), channels, stages, tags, developments, users, groups, myGuardToday, todayWd, unread: Number(unread), demoMode: DEMO_MODE, brand: getBrandSettings() });
 });
 
 /* ============================ Leads helpers ============================ */
@@ -250,16 +262,27 @@ function tagsForLeads(leadIds) {
 }
 const STALE_HOURS = 4;
 function enrich(rows) {
-  const tmap = tagsForLeads(rows.map(r => r.id));
+  const ids = rows.map(r => r.id);
+  const tmap = tagsForLeads(ids);
+  const stageEventAt = new Map(); const dupInfo = new Map();
+  if (ids.length) {
+    const ph = ids.map(() => '?').join(',');
+    for (const e of all(`SELECT lead_id, MAX(created_at) AS at FROM events WHERE type = 'stage_change' AND lead_id IN (${ph}) GROUP BY lead_id`, ...ids)) stageEventAt.set(e.lead_id, e.at);
+    for (const e of all(`SELECT lead_id, COUNT(*) AS c, MAX(created_at) AS at FROM events WHERE type = 'duplicate' AND lead_id IN (${ph}) GROUP BY lead_id`, ...ids)) dupInfo.set(e.lead_id, { count: Number(e.c), at: e.at });
+  }
   const now = Date.now();
   return rows.map(r => {
     const last = r.last_contact_at ? new Date(r.last_contact_at).getTime() : new Date(r.created_at).getTime();
     const inactiveH = Math.max(0, (now - last) / 3600000);
     const tags = tmap.get(r.id) || [];
+    const stageSince = stageEventAt.get(r.id) || r.created_at;
+    const stageDays = Math.max(0, Math.floor((now - new Date(stageSince).getTime()) / 86400000));
+    const dup = dupInfo.get(r.id);
     return {
       id: r.id, name: r.name, phone: r.phone, email: r.email, score: r.score, priority: r.priority, value: r.value,
-      sourceDetail: r.source_detail, aiActive: !!r.ai_active, aiSummary: r.ai_summary, lostReason: r.lost_reason, wonAt: r.won_at,
+      sourceDetail: r.source_detail, aiActive: !!r.ai_active, aiSummary: r.ai_summary, lostReason: r.lost_reason, wonAt: r.won_at, archived: !!r.archived,
       createdAt: r.created_at, updatedAt: r.updated_at, lastContactAt: r.last_contact_at, lastMessage: r.last_message,
+      stageDays, returnedCount: dup ? dup.count : 0, returnedAt: dup ? dup.at : null,
       stage: { id: r.stage_id, name: r.stage_name, position: r.stage_position, kind: r.stage_kind, color: r.stage_color },
       channel: { id: r.channel_id, code: r.channel_code, name: r.channel_name, iconKey: r.channel_icon, color: r.channel_color },
       campaign: r.campaign_id ? { id: r.campaign_id, name: r.campaign_name } : null,
@@ -292,7 +315,7 @@ function buildLeadFilters(req, user) {
   if (req.query.tag) { conds.push('EXISTS (SELECT 1 FROM lead_tags lt WHERE lt.lead_id = l.id AND lt.tag_id = ?)'); params.push(Number(req.query.tag)); }
   if (req.query.interest) { conds.push('l.interest = ?'); params.push(String(req.query.interest)); }
   if (req.query.development) { conds.push('l.development_id = ?'); params.push(Number(req.query.development)); }
-  if (req.query.archived !== '1') conds.push('l.archived = 0');
+  if (req.query.archived === '1') conds.push('l.archived = 1'); else conds.push('l.archived = 0');
   return { where: conds.join(' AND '), params };
 }
 function getLeadDetail(id) {
@@ -647,6 +670,63 @@ app.put('/api/automations', requireAuth, requireRole('admin', 'marketing'), (req
   res.json({ ok: true, automations: next });
 });
 
+/* ============================ Gastos fijos de marketing ============================ */
+const marketingCostsSchema = z.array(z.object({
+  concept: z.string().trim().min(1).max(80),
+  amount: z.coerce.number().min(0).max(100000000),
+})).max(30);
+function getMarketingFixedCosts() {
+  try {
+    const parsed = marketingCostsSchema.safeParse(JSON.parse(getSetting('marketing_fixed_costs', '[]')));
+    return parsed.success ? parsed.data : [];
+  } catch { return []; }
+}
+app.get('/api/marketing-costs', requireAuth, (req, res) => {
+  if (req.user.role === 'vendedor') return res.status(403).json({ error: 'No disponible para vendedores.' });
+  const costs = getMarketingFixedCosts();
+  res.json({ costs, total: costs.reduce((s, c) => s + Number(c.amount || 0), 0) });
+});
+app.put('/api/marketing-costs', requireAuth, requireRole('admin', 'marketing'), (req, res) => {
+  const raw = Array.isArray(req.body?.costs) ? req.body.costs : Array.isArray(req.body) ? req.body : null;
+  const parsed = marketingCostsSchema.safeParse(raw);
+  if (!parsed.success) return res.status(400).json({ error: 'Datos inválidos', details: parsed.error.flatten() });
+  const costs = parsed.data.map(c => ({ concept: c.concept.trim(), amount: Math.round(Number(c.amount) || 0) }));
+  setSetting('marketing_fixed_costs', JSON.stringify(costs));
+  auditReq(req, 'marketing_costs_updated', 'settings', 'marketing_fixed_costs', { count: costs.length, total: costs.reduce((s, c) => s + c.amount, 0) });
+  res.json({ ok: true, costs, total: costs.reduce((s, c) => s + c.amount, 0) });
+});
+
+/* ============================ Configuración general / marca ============================ */
+const hexColor = z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, 'Color hex inválido (usa #RRGGBB)');
+const generalSettingsSchema = z.object({
+  businessName: z.string().trim().min(1).max(80),
+  description: z.string().trim().max(300).optional().default(''),
+  contactEmail: z.union([z.literal(''), z.string().trim().email().max(120)]).optional().default(''),
+  contactPhone: z.string().trim().max(30).optional().default(''),
+  primaryColor: hexColor,
+  accentColor: hexColor,
+  logoUrl: z.string().trim().max(500).optional().default('').refine(v => !v || /^(\/|data:image\/)/i.test(v), 'Usa una ruta relativa (/logo.png) o un data URI de imagen'),
+});
+app.get('/api/settings/general', requireAuth, requireRole('admin'), (req, res) => {
+  const b = getBrandSettings();
+  res.json({ general: { businessName: b.name, description: b.description, contactEmail: b.contactEmail, contactPhone: b.contactPhone, primaryColor: b.primary, accentColor: b.accent, logoUrl: b.logoUrl } });
+});
+app.put('/api/settings/general', requireAuth, requireRole('admin'), (req, res) => {
+  const parsed = generalSettingsSchema.safeParse(req.body?.general ?? req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Datos inválidos', details: parsed.error.flatten().fieldErrors });
+  const d = parsed.data;
+  setSetting('brand_name', d.businessName.trim());
+  setSetting('brand_description', d.description.trim());
+  setSetting('brand_contact_email', d.contactEmail.trim());
+  setSetting('brand_contact_phone', d.contactPhone.trim());
+  setSetting('brand_primary', d.primaryColor.toLowerCase());
+  setSetting('brand_accent', d.accentColor.toLowerCase());
+  setSetting('brand_logo_url', d.logoUrl.trim());
+  auditReq(req, 'general_settings_updated', 'settings', 'general', { businessName: d.businessName });
+  const b = getBrandSettings();
+  res.json({ ok: true, general: { businessName: b.name, description: b.description, contactEmail: b.contactEmail, contactPhone: b.contactPhone, primaryColor: b.primary, accentColor: b.accent, logoUrl: b.logoUrl }, brand: b });
+});
+
 /* ============================ Equipo / Usuarios ============================ */
 app.get('/api/users', requireAuth, requireRole('admin', 'gerencia', 'marketing'), (req, res) => {
   const rows = all('SELECT id,name,email,role,title,phone,active,totp_enabled,created_at,locked_until FROM users ORDER BY id');
@@ -690,7 +770,9 @@ function dashboardMarketing() {
   const curLeads = leads.filter(l => inMonth(l.created_at, cur));
   const prevLeads = leads.filter(l => inMonth(l.created_at, prev));
   const investment = (key) => Number(get("SELECT COALESCE(SUM(amount),0) AS s FROM campaign_budgets WHERE month = ?", key).s);
-  const cInv = investment(cur.key), pInv = investment(prev.key);
+  const cMedia = investment(cur.key), pMedia = investment(prev.key);
+  const fixedCosts = getMarketingFixedCosts().reduce((s, c) => s + Number(c.amount || 0), 0);
+  const cInv = cMedia + fixedCosts, pInv = pMedia + fixedCosts;
   const cpl = curLeads.length ? Math.round(cInv / curLeads.length) : null;
   const pCpl = prevLeads.length ? Math.round(pInv / prevLeads.length) : null;
 
@@ -718,7 +800,7 @@ function dashboardMarketing() {
   for (let m = 11; m >= 0; m--) {
     const b = monthBounds(-m); const d = new Date(b.startMs);
     const ls = leads.filter(l => inMonth(l.created_at, b));
-    monthly.push({ month: b.key, label: esMonth[d.getUTCMonth()] + (m === 0 ? ' · ' + String(d.getUTCFullYear()).slice(2) : ''), leads: ls.length, won: ls.filter(l => l.stage_kind === 'won').length, investment: investment(b.key) });
+    monthly.push({ month: b.key, label: esMonth[d.getUTCMonth()] + (m === 0 ? ' · ' + String(d.getUTCFullYear()).slice(2) : ''), leads: ls.length, won: ls.filter(l => l.stage_kind === 'won').length, investment: investment(b.key) + (m === 0 ? fixedCosts : 0), mediaSpend: investment(b.key), fixedCosts: m === 0 ? fixedCosts : 0 });
   }
 
   // por canal
@@ -758,8 +840,9 @@ function dashboardMarketing() {
   const pct = (a, b) => b ? Math.round(((a - b) / b) * 100) : null;
   return {
     monthKey: cur.key, monthLabel: `${esMonth[new Date(cur.startMs).getUTCMonth()]} ${new Date(cur.startMs).getUTCFullYear()}`,
+    mediaSpend: cMedia, fixedCosts,
     kpis: {
-      leads: curLeads.length, leadsDelta: pct(curLeads.length, prevLeads.length), investment: cInv, prevInvestment: pInv, cpl, cplDelta: pct(cpl, pCpl),
+      leads: curLeads.length, leadsDelta: pct(curLeads.length, prevLeads.length), investment: cInv, mediaSpend: cMedia, fixedCosts, prevInvestment: pInv, cpl, cplDelta: pct(cpl, pCpl),
       visitRate: funnel.visitRate, won: funnel.ganados, conversion: funnel.conversion, firstResponseMin: median === null ? null : Math.round(median * 10) / 10,
     },
     monthly, byChannel, funnel, campaigns,
@@ -851,13 +934,13 @@ app.get('/api/my-day', requireAuth, (req, res) => {
 /* ============================ Conversaciones (inbox) ============================ */
 app.get('/api/conversations', requireAuth, (req, res) => {
   const scope = leadWhereForUser(req.user);
-  const rows = all(`SELECT l.id AS lead_id, l.name, l.last_message, l.updated_at, l.last_contact_at, l.owner_id, ch.code AS channel_code, ch.icon_key AS channel_icon, ch.name AS channel_name, s.name AS stage_name, s.kind AS stage_kind,
+  const rows = all(`SELECT l.id AS lead_id, l.name, l.last_message, l.updated_at, l.last_contact_at, l.owner_id, l.ai_active, ch.code AS channel_code, ch.icon_key AS channel_icon, ch.name AS channel_name, s.name AS stage_name, s.kind AS stage_kind,
       (SELECT MAX(m.created_at) FROM messages m WHERE m.lead_id = l.id) AS last_msg_at,
       (SELECT COUNT(*) FROM messages m WHERE m.lead_id = l.id) AS msg_count
     FROM leads l JOIN channels ch ON ch.id = l.channel_id JOIN stages s ON s.id = l.stage_id
     WHERE ${scope.sql} AND l.archived = 0 AND (l.last_message IS NOT NULL OR EXISTS (SELECT 1 FROM messages m WHERE m.lead_id = l.id))
     ORDER BY COALESCE((SELECT MAX(m.created_at) FROM messages m WHERE m.lead_id = l.id), l.updated_at) DESC LIMIT 60`, ...scope.params);
-  res.json({ conversations: rows.map(r => ({ leadId: r.lead_id, name: r.name, lastMessage: r.last_message, lastAt: r.last_msg_at || r.last_contact_at || r.updated_at, channel: { code: r.channel_code, iconKey: r.channel_icon, name: r.channel_name }, stage: r.stage_name, stageKind: r.stage_kind, msgCount: r.msg_count, ownerId: r.owner_id })) });
+  res.json({ conversations: rows.map(r => ({ leadId: r.lead_id, name: r.name, lastMessage: r.last_message, lastAt: r.last_msg_at || r.last_contact_at || r.updated_at, channel: { code: r.channel_code, iconKey: r.channel_icon, name: r.channel_name }, stage: r.stage_name, stageKind: r.stage_kind, msgCount: Number(r.msg_count || 0), iaActive: !!r.ai_active, ownerId: r.owner_id })) });
 });
 
 /* ============================ Búsqueda global ============================ */

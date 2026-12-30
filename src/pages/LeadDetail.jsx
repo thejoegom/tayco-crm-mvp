@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  ArrowLeft, Phone, MessageCircle, CalendarDays, StickyNote, Sparkles, ChevronDown, ChevronUp, Plus, X, Check,
+  ArrowLeft, Phone, MessageCircle, CalendarDays, StickyNote, Sparkles, ChevronDown, ChevronUp, Plus, X, Check, Copy, Archive, RotateCcw,
   Clock, Tag, UserCog, Send, Paperclip, Bot, Trophy, XCircle, Flame, MapPin, Megaphone, User
 } from 'lucide-react';
 import { api } from '../api';
@@ -95,20 +95,36 @@ export default function LeadDetail() {
     const ok = await patch({ owner_id: ownerId === '' ? null : Number(ownerId) }, 'Lead reasignado. Se notificó al nuevo asesor.');
     if (ok) setModal(null);
   };
+  const copyId = async () => { try { await navigator.clipboard.writeText(String(lead.id)); toast.success('ID copiado'); } catch { toast.error('No se pudo copiar el ID.'); } };
+  const toggleArchive = async () => {
+    const next = !lead.archived;
+    const ok = await patch({ archived: next }, next ? 'Lead archivado.' : 'Lead restaurado.');
+    if (ok && next) navigate('/leads');
+  };
+  const canArchive = ['admin', 'gerencia'].includes(user.role);
 
   return (
     <div className="page-wrap">
-      <button className="btn ghost sm mb12" onClick={() => navigate('/leads')}><ArrowLeft size={15} /> Volver a Leads</button>
+      <div className="row between wrap mb12" style={{ gap: 8 }}>
+        <button className="btn ghost sm" onClick={() => navigate('/leads')}><ArrowLeft size={15} /> Volver a Leads</button>
+        {canArchive && (
+          <button className="btn ghost sm" onClick={toggleArchive} disabled={busy === 'patch'} title={lead.archived ? 'Restaurar lead a la lista activa' : 'Archivar lead (deja de aparecer en la lista activa)'}>
+            {lead.archived ? <RotateCcw size={15} /> : <Archive size={15} />} {lead.archived ? 'Restaurar' : 'Archivar'}
+          </button>
+        )}
+      </div>
 
       <div className="card mb16">
         <div className="lead-header">
           <Avatar name={lead.name} size="xl" />
           <div className="grow" style={{ minWidth: 220 }}>
-            <div className="lh-name">{lead.name} <ChannelIcon code={lead.channel.iconKey} title={`${lead.channel.name} · ${lead.sourceDetail || ''}`} /></div>
+            <div className="lh-name">{lead.name} <ChannelIcon code={lead.channel.iconKey} title={`${lead.channel.name} · ${lead.sourceDetail || ''}`} /><button type="button" className="chip outline sm" onClick={copyId} title="Copiar ID del lead" style={{ cursor: 'pointer' }}><Copy size={11} /> #{lead.id}</button></div>
             <div className="row wrap mt8" style={{ gap: 8 }}>
               <span className="chip teal">{lead.stage.name}</span>
               <span className="chip outline">Score IA {lead.score}/10</span>
               <span className="chip outline"><Flame size={12} /> {lead.priority}</span>
+              {lead.archived && <span className="chip outline"><Archive size={12} /> Archivado</span>}
+              {lead.returnedCount > 0 && <span className="chip amber" title={`Regresó por toque duplicado · último: ${dateTime(lead.returnedAt)} (${lead.returnedCount} ${lead.returnedCount === 1 ? 'vez' : 'veces'})`}>Regresó{lead.returnedCount > 1 ? ` ×${lead.returnedCount}` : ''}</span>}
               {stale && <span className="chip amber">⚠ Sin tocar {Math.round(lead.staleHours)} h</span>}
               {lead.value ? <span className="chip outline">{money(lead.value, true)}</span> : null}
             </div>
@@ -196,7 +212,7 @@ export default function LeadDetail() {
             </div>
             {showData && (
               <div className="grid-2 mt12" style={{ gap: 10 }}>
-                <div className="card soft" style={{ padding: '10px 12px', boxShadow: 'none' }}><div className="tiny muted">ID / fuente</div><b className="small">#{lead.id} · {lead.sourceDetail || '—'}</b></div>
+                <div className="card soft" style={{ padding: '10px 12px', boxShadow: 'none' }}><div className="tiny muted">ID / fuente</div><div className="row between" style={{ gap: 6 }}><b className="small">#{lead.id} · {lead.sourceDetail || '—'}</b><button type="button" className="icon-btn copy-id-btn" title="Copiar ID" aria-label="Copiar ID" onClick={copyId}><Copy size={14} /></button></div></div>
                 <div className="card soft" style={{ padding: '10px 12px', boxShadow: 'none' }}><div className="tiny muted">Creado / actualizado</div><b className="small">{dateTime(lead.createdAt)} · {relTime(lead.updatedAt)}</b></div>
                 <div className="card soft" style={{ padding: '10px 12px', boxShadow: 'none' }}><div className="tiny muted">IA activa</div><b className="small">{lead.aiActive ? 'Sí · respondiendo y etiquetando' : 'No · solo vendedor'}</b></div>
                 <div className="card soft" style={{ padding: '10px 12px', boxShadow: 'none' }}><div className="tiny muted">Resumen IA</div><b className="small" style={{ fontWeight: 500 }}>{lead.aiSummary || 'Sin resumen todavía'}</b></div>
@@ -220,7 +236,7 @@ export default function LeadDetail() {
             </div>
             {canInteract ? (
               <form className="chat-compose" onSubmit={sendMessage}>
-                <select className="select" style={{ width: 140, flexShrink: 0, height: 42 }} value={fileId} onChange={e => setFileId(e.target.value)} title="Adjuntar de Biblioteca">
+                <select className="select chat-file-select" value={fileId} onChange={e => setFileId(e.target.value)} title="Adjuntar de Biblioteca">
                   <option value="">📎 Archivo…</option>
                   {files.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
                 </select>

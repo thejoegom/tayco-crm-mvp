@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
-import { Plug, KeyRound, Link2, ShieldCheck, CheckCircle2, AlertCircle, Copy, ExternalLink, Bot, Mail, Phone, Code2, RefreshCw, Trash2, Save, Globe, Lock, Info, History, Smartphone } from 'lucide-react';
+import { Plug, KeyRound, Link2, ShieldCheck, CheckCircle2, AlertCircle, Copy, ExternalLink, Bot, Mail, Phone, Code2, RefreshCw, Trash2, Save, Globe, Lock, Info, History, Smartphone, Palette } from 'lucide-react';
 import { api } from '../api';
+import { useAuth } from '../auth';
 import { ChannelIcon, Modal, cx, errText, useToast, relTime, dateTime } from '../components/ui';
 
 const STATUS = {
@@ -22,6 +23,7 @@ function ProviderIcon({ p }) {
 
 export default function Integraciones() {
   const toast = useToast();
+  const [tab, setTab] = useState('general'); // general | integraciones
   const [data, setData] = useState(null); const [logs, setLogs] = useState([]); const [loading, setLoading] = useState(true);
   const [cat, setCat] = useState('Todas'); const [active, setActive] = useState(null); // provider object
   const [form, setForm] = useState({}); const [busy, setBusy] = useState(''); const [testResult, setTestResult] = useState(null); const [oauthMsg, setOauthMsg] = useState(null);
@@ -74,10 +76,21 @@ export default function Integraciones() {
   return (
     <div className="page-wrap">
       <div className="page-head">
-        <div><h1 className="page-title">Configuración · Integraciones</h1><p className="page-sub">Puertos de conexión listos para conectar con solo pegar la llave o hacer OAuth. Sin credenciales todo funciona en modo demo; al guardar, cada secreto se cifra con AES-256-GCM y nunca se vuelve a mostrar.</p></div>
-        <div className="page-actions"><button className="btn ghost" onClick={load}><RefreshCw size={15} /> Recargar</button></div>
+        <div>
+          <h1 className="page-title">Configuración</h1>
+          <p className="page-sub">{tab === 'general' ? 'Datos del negocio y marca: nombre, contacto, logo y colores. Los colores y el nombre se aplican a todo el CRM al guardar.' : 'Puertos de conexión listos para conectar con solo pegar la llave o hacer OAuth. Sin credenciales todo funciona en modo demo; al guardar, cada secreto se cifra con AES-256-GCM y nunca se vuelve a mostrar.'}</p>
+        </div>
+        {tab === 'integraciones' && <div className="page-actions"><button className="btn ghost" onClick={load}><RefreshCw size={15} /> Recargar</button></div>}
       </div>
 
+      <div className="tabs">
+        <button className={cx('tab', tab === 'general' && 'active')} onClick={() => setTab('general')}>General</button>
+        <button className={cx('tab', tab === 'integraciones' && 'active')} onClick={() => setTab('integraciones')}>Integraciones</button>
+      </div>
+
+      {tab === 'general' && <GeneralSettings />}
+
+      {tab === 'integraciones' && (<>
       <div className="kpi-grid four">
         <div className="kpi"><div className="lab">Conectores disponibles</div><div className="val">{counts.total}</div><div className="delta neutral">captación, mensajería, IA y más</div></div>
         <div className="kpi"><div className="lab">Listos / configurados</div><div className="val">{counts.ready}</div><div className="delta neutral">incluye OAuth listo con env</div></div>
@@ -151,7 +164,7 @@ export default function Integraciones() {
       <Modal open={!!active} onClose={close} wide title={active ? `Conectar ${active.name}` : ''} sub={active ? `${active.vendor} · ${active.description}` : ''}
         footer={active && <>
           {active.hasSavedConfig && <button className="btn danger" onClick={disconnect} disabled={!!busy}><Trash2 size={15} /> Desconectar</button>}
-          <span style={{ flex: 1 }} />
+          <span className="modal-foot-spacer" style={{ flex: 1 }} />
           <button className="btn ghost" onClick={() => test(active)} disabled={!!busy}>{busy === 'test' ? 'Probando…' : 'Probar conexión'}</button>
           <button className="btn primary" onClick={() => save(false)} disabled={!!busy}>{busy === 'save' ? 'Guardando…' : 'Guardar credenciales'}</button>
         </>}>
@@ -195,6 +208,95 @@ export default function Integraciones() {
           </div>
         )}
       </Modal>
+      </>)}
+    </div>
+  );
+}
+
+function GeneralSettings() {
+  const { refreshMeta } = useAuth(); const toast = useToast();
+  const [form, setForm] = useState({ businessName: 'Tayco CRM', description: '', contactEmail: '', contactPhone: '', primaryColor: '#0B7A75', accentColor: '#F4B860', logoUrl: '' });
+  const [loading, setLoading] = useState(true); const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    api.get('/settings/general').then(r => { if (alive && r.general) setForm({ ...r.general }); })
+      .catch(e => { if (alive) toast.error(errText(e)); })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, []);
+  const setF = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  const isHex = (v) => /^#[0-9a-fA-F]{6}$/.test(v || '');
+  const save = async (e) => {
+    e?.preventDefault();
+    if (!form.businessName.trim()) { toast.warn('El nombre del negocio es obligatorio.'); return; }
+    if (!isHex(form.primaryColor) || !isHex(form.accentColor)) { toast.warn('Los colores deben ser hex válidos (#RRGGBB).'); return; }
+    setSaving(true);
+    try {
+      const r = await api.put('/settings/general', form);
+      if (r.general) setForm({ ...r.general });
+      await refreshMeta();
+      toast.success('Configuración general guardada. Marca aplicada al CRM.');
+    } catch (err) { toast.error(errText(err)); } finally { setSaving(false); }
+  };
+  if (loading) return <div className="skeleton" style={{ height: 340, borderRadius: 16 }} />;
+  const p = isHex(form.primaryColor) ? form.primaryColor : '#0B7A75'; const a = isHex(form.accentColor) ? form.accentColor : '#F4B860';
+  return (
+    <div className="grid-60" style={{ alignItems: 'start' }}>
+      <div className="card">
+        <div className="card-title"><span><Palette size={17} style={{ verticalAlign: '-3px', marginRight: 7, color: 'var(--teal)' }} /> Identidad y contacto</span><span className="chip outline sm">Solo admin</span></div>
+        <form className="form-grid" onSubmit={save}>
+          <div className="field full"><label>Nombre del negocio *</label><input className="input" value={form.businessName} onChange={e => setF('businessName', e.target.value)} placeholder="Tayco CRM" maxLength={80} /></div>
+          <div className="field"><label>Correo de contacto</label><input className="input" type="email" value={form.contactEmail} onChange={e => setF('contactEmail', e.target.value)} placeholder="contacto@tayco.mx" /></div>
+          <div className="field"><label>Teléfono de contacto</label><input className="input" value={form.contactPhone} onChange={e => setF('contactPhone', e.target.value)} placeholder="+52 55 0000 0000" maxLength={30} /></div>
+          <div className="field full"><label>Descripción</label><textarea className="textarea" rows={3} value={form.description} onChange={e => setF('description', e.target.value)} placeholder="CRM inmobiliario con IA…" maxLength={300} style={{ minHeight: 76 }} /></div>
+          <div className="field"><label>Color primario (teal)</label>
+            <div className="row" style={{ gap: 8 }}>
+              <input type="color" className="input config-color" value={p} onChange={e => setF('primaryColor', e.target.value)} aria-label="Color primario" />
+              <input className="input" value={form.primaryColor} onChange={e => setF('primaryColor', e.target.value)} placeholder="#0B7A75" maxLength={7} />
+            </div>
+          </div>
+          <div className="field"><label>Color de acento (ámbar)</label>
+            <div className="row" style={{ gap: 8 }}>
+              <input type="color" className="input config-color" value={a} onChange={e => setF('accentColor', e.target.value)} aria-label="Color de acento" />
+              <input className="input" value={form.accentColor} onChange={e => setF('accentColor', e.target.value)} placeholder="#F4B860" maxLength={7} />
+            </div>
+          </div>
+          <div className="field full"><label>URL del logo (opcional)</label><input className="input" value={form.logoUrl} onChange={e => setF('logoUrl', e.target.value)} placeholder="/logo.png o data:image/png;base64,…" />
+            <span className="help">Ruta relativa del sitio (ej. /logo.png) o data URI de imagen. Si está vacío se usa la letra de marca.</span>
+          </div>
+          <div className="field full"><button className="btn primary" type="submit" disabled={saving}><Save size={16} /> {saving ? 'Guardando…' : 'Guardar configuración'}</button></div>
+        </form>
+      </div>
+      <div className="card" style={{ background: 'radial-gradient(120% 90% at 0% 0%, #103940 0%, #08242C 55%, #05191F 100%)', borderColor: '#12323A', color: '#EAF3F2' }}>
+        <div className="card-title" style={{ color: '#fff' }}><span>Vista previa de marca</span><span className="chip sm" style={{ background: 'rgba(255,255,255,.1)', color: '#D5EEEA' }}>En vivo</span></div>
+        <div className="row" style={{ gap: 12 }}>
+          <span style={{ width: 48, height: 48, borderRadius: 14, background: form.logoUrl ? '#fff' : a, color: '#07252B', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontWeight: 900, fontSize: 22, overflow: 'hidden', flexShrink: 0, boxShadow: '0 10px 24px -12px rgba(0,0,0,.6)' }}>
+            {form.logoUrl ? <img src={form.logoUrl} alt="Logo" style={{ width: '100%', height: '100%', objectFit: 'cover' }} onError={e => { e.currentTarget.style.display = 'none'; }} /> : (form.businessName.trim()[0] || 'T').toUpperCase()}
+          </span>
+          <div style={{ minWidth: 0 }}>
+            <b style={{ fontSize: 18, color: '#fff', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{form.businessName || 'Tayco CRM'}</b>
+            <span style={{ fontSize: 11.5, color: '#9BB9BC' }}>{form.description || 'Sin descripción capturada'}</span>
+          </div>
+        </div>
+        <div className="stack mt16" style={{ gap: 6 }}>
+          {(form.contactEmail || form.contactPhone) ? (
+            <div className="small" style={{ color: '#C6DCDF', display: 'flex', flexDirection: 'column', gap: 4 }}>
+              {form.contactEmail && <span><Mail size={13} style={{ verticalAlign: '-2px', marginRight: 6 }} />{form.contactEmail}</span>}
+              {form.contactPhone && <span><Phone size={13} style={{ verticalAlign: '-2px', marginRight: 6 }} />{form.contactPhone}</span>}
+            </div>
+          ) : <span className="tiny" style={{ color: '#8FB1B4' }}>Agrega correo o teléfono de contacto para mostrarlos aquí.</span>}
+          <div className="row wrap mt8" style={{ gap: 8 }}>
+            <span className="chip sm" style={{ background: 'rgba(255,255,255,.1)', color: '#fff' }}><i style={{ width: 10, height: 10, borderRadius: 3, background: p, display: 'inline-block' }} /> Primario {p}</span>
+            <span className="chip sm" style={{ background: 'rgba(255,255,255,.1)', color: '#fff' }}><i style={{ width: 10, height: 10, borderRadius: 3, background: a, display: 'inline-block' }} /> Acento {a}</span>
+          </div>
+          <div className="row wrap mt8" style={{ gap: 8 }}>
+            <button type="button" className="btn sm" style={{ background: p, color: '#fff' }}>Botón primario</button>
+            <button type="button" className="btn sm" style={{ background: a, color: '#2E2100' }}>Botón acento</button>
+            <span className="chip teal sm">Chip teal</span>
+          </div>
+        </div>
+        <p className="tiny mt16" style={{ color: '#8FB1B4', margin: 0 }}>Al guardar, el nombre y los colores se aplican al sidebar y a las variables CSS del CRM. El login conserva los colores por defecto.</p>
+      </div>
     </div>
   );
 }

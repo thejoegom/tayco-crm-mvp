@@ -21,6 +21,7 @@ const weighted = (pairs) => {
 const iso = (d) => new Date(d).toISOString();
 const addMin = (d, n) => new Date(d.getTime() + n * 60000);
 const addDays = (d, n) => new Date(d.getTime() + n * 86400000);
+const atLocal = (base, dayOffset, h, min = 0) => new Date(base.getFullYear(), base.getMonth(), base.getDate() + dayOffset, h, min, 0, 0);
 const monthKey = (d) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 
 export function seedDatabase(db) {
@@ -222,8 +223,6 @@ export function seedDatabase(db) {
     addEvent(eduardo, 'stage_change', 'Etapa: Contactado → Visita', 'Cita agendada en El Condado', jorge, addDays(eduAt, 0.8));
     addMsg(eduardo, 'in', 'lead', 'Hola, me interesa una casa de 3 recámaras. ¿Me lo puedes mandar por correo?', addMin(eduAt, 30));
     addMsg(eduardo, 'out', 'human', '¡Claro Eduardo! Te lo envío y te confirmo la visita del jueves a las 11:00.', addMin(eduAt, 42), jorge);
-    ins('INSERT INTO appointments (lead_id,owner_id,title,start_at,status,notes) VALUES (?,?,?,?,?,?)', eduardo, jorge, 'Visita a El Condado · casa muestra', iso(addMin(now, 150)), 'programada', 'Llevar brochure impreso y mapa de disponibilidad.');
-
     // 4. Rosa — Cotización, Google Ads
     const rosaAt = addDays(now, -4);
     const rosa = createLead({ name: 'Rosa Mendoza', phone: '+525530981122', email: 'rosa.m@correo.com', channel: 'google_ads', campaignId: camps['Búsqueda marca · Google Ads'], stage: 'Cotización', owner: userIds['leticia@tayco.mx'], score: 8, priority: 'Alta', value: 2400000, created: rosaAt, lastContact: addDays(now, -1), lastMessage: 'Me interesa el lote 14', interest: 'Invertir', budget: '2–2.5 M', credit: 'No', aiSummary: 'Inversionista. Lote 14 cotizado en $2.4 M. Pide condiciones de pago.' });
@@ -259,9 +258,13 @@ export function seedDatabase(db) {
     addMsg(diego, 'in', 'lead', 'Hola, me interesa el lote 22. ¿Sigue disponible?', diegoAt);
     addMsg(diego, 'out', 'ia', '¡Hola Diego! Sí, el lote 22 está disponible. ¿Lo buscas para invertir o para vivir?', addMin(diegoAt, 1));
 
-    // Cita de hoy para Jorge Luis
-    ins('INSERT INTO appointments (lead_id,owner_id,title,start_at,status,notes) VALUES (?,?,?,?,?,?)', eduardo, jorge, 'Visita a El Condado · casa muestra', iso(addMin(now, 150)), 'programada', 'Llevar brochure impreso y mapa de disponibilidad.');
-    ins('INSERT INTO appointments (lead_id,owner_id,title,start_at,status,notes) VALUES (?,?,?,?,?,?)', patricia, jorge, 'Llamada de seguimiento', iso(addMin(now, 60)), 'programada', 'Confirmar presupuesto y forma de pago.');
+    // Citas de ejemplo en horario laboral (una sola cita por lead)
+    const visitTomorrow = atLocal(now, 1, 11, 0);
+    const callSlot = (now.getHours() > 17 || (now.getHours() === 17 && now.getMinutes() > 0)) ? atLocal(now, 1, 10, 0) : atLocal(now, 0, 17, 0);
+    const visitAfterTomorrow = atLocal(now, 2, 13, 0);
+    ins('INSERT INTO appointments (lead_id,owner_id,title,start_at,status,notes) VALUES (?,?,?,?,?,?)', eduardo, jorge, 'Visita a El Condado · casa muestra', iso(visitTomorrow), 'programada', 'Llevar brochure impreso y mapa de disponibilidad.');
+    ins('INSERT INTO appointments (lead_id,owner_id,title,start_at,status,notes) VALUES (?,?,?,?,?,?)', patricia, jorge, 'Llamada de seguimiento', iso(callSlot), 'programada', 'Confirmar presupuesto y forma de pago.');
+    ins('INSERT INTO appointments (lead_id,owner_id,title,start_at,status,notes) VALUES (?,?,?,?,?,?)', solis, jorge, 'Visita a El Condado · recorrido de modelos', iso(visitAfterTomorrow), 'programada', 'Confirmar acompañantes y modelo de interés.');
 
     /* -- leads de relleno para los últimos 12 meses -- */
     const monthCounts = [28, 32, 35, 38, 42, 40, 44, 46, 47, 49, 51, 47];

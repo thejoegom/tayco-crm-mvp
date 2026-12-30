@@ -30,17 +30,18 @@
 | Módulo | Ruta | Qué hace |
 |---|---|---|
 | **Mi día** | `#/mi-dia` | Guardia activa, KPIs, leads nuevos, pendientes sin tocar +4 h, citas próximas, “Sin asignar”. Acciones Llamar / WhatsApp / Atender en 3 toques. Optimizado para celular (barra inferior de 5 destinos). |
-| **Leads** | `#/leads` | Lista normalizada con búsqueda, filtros en chips (nuevos, sin tocar, abiertos, etapa, canal, etiqueta, vendedor), export Excel/CSV (solo roles con permiso) y tarjetas mobile. El origen es **un icono de canal**; la campaña vive en tooltip y en “Más datos”. |
+| **Leads** | `#/leads` | Lista normalizada con búsqueda, filtros en chips (nuevos, sin tocar, abiertos, etapa, canal, etiqueta, vendedor), **Ver archivados**, chip **Regresó** para leads repetidos, export Excel/CSV (solo roles con permiso) y tarjetas mobile. El origen es **un icono de canal**; la campaña vive en tooltip y en “Más datos”. |
 | **Lead 360** | `#/leads/:id` | Ficha única: cabecera con estado y acciones, riel de etapas, etiquetas confirmadas + sugeridas por IA, cronología, conversación WhatsApp embebida (texto + archivos de Biblioteca), notas, citas, reasignación, resumen IA y “Más datos” colapsable. |
-| **Pipeline** | `#/pipeline` | Kanban por etapa (Prospecto → Contactado → Visita → Cotización → Ganado / Perdido) con la misma data de Leads. Arrastrar y soltar en escritorio; en móvil se mueve desde la ficha. |
+| **Pipeline** | `#/pipeline` | Kanban por etapa (Prospecto → Contactado → Visita → Cotización → Ganado / Perdido) con la misma data de Leads. Por columna: valor, % de probabilidad y **estancadas**; encabezado con **Pronóstico** (valor × probabilidad); tarjetas con días en etapa, “sin tocar” y Score IA; filtros Todas / Estancadas / Sin tocar. Arrastrar y soltar en escritorio; carrusel con snap en móvil. |
 | **Conversaciones** | `#/conversaciones` | Bandeja de chats por lead con autor (Lead / IA / Asesor), hora, plantillas rápidas, adjuntar archivos de Biblioteca y ventana 24 h. |
 | **Biblioteca** | `#/biblioteca` | Archivos aprobados para compartir (brochure, mapa, precios, fotos), contador de envíos y alta para admin/marketing. |
 | **Dashboards** | `#/dashboards` | **Marketing** (Mariana, Xavier, Alejandro): KPIs, captación 12 meses, origen por canal, embudo, CPL por canal/campaña, etiquetas como dimensión (vivir/invertir, presupuesto), campañas activas, export CSV/PDF. **Ventas** (gerencia): pipeline, desempeño por vendedor, actividades, motivos de pérdida. **Dirección**: salud, tendencia 12 meses, top 5. **IA & Seguimiento**: conversaciones, brochure, etiquetas aceptadas, costo estimado y presupuesto. |
-| **Campañas** | `#/campanas` | Alta/edición de campañas con canal, desarrollo, presupuesto mensual y estado. Alimenta CPL y atribución. |
+| **Campañas** | `#/campanas` | Alta/edición de campañas con canal, desarrollo, presupuesto mensual y estado + **Gastos fijos de marketing** (agencia, CRM, community manager…): se suman a la pauta para calcular la inversión total y el CPL real. |
 | **Desarrollos** | `#/desarrollos` | Catálogo de proyectos + biblioteca + campañas. Mapa de disponibilidad de lotes queda como Fase 2 con su lugar reservado. |
 | **Automatizaciones** | `#/automatizaciones` | Secuencia T0 / +10 min / +24 h, reglas de asignación (guardia titular), corte al responder, umbral de auto-etiqueta IA, alerta “sin tocar”. |
 | **Equipo** | `#/equipo` | Usuarios (alta, rol, activar/desactivar), **Guardias y ruleta** editables en cuadrícula semanal (clic rota: vacío → 00:00–14:29 → 14:30–23:59 → Todo el día), grupos de asignación, configuración de duplicados. |
-| **Configuración · Integraciones** | `#/configuracion` | Hub de 11 conectores con modo demo, llaves cifradas, prueba de conexión real, OAuth y bitácora de auditoría. |
+| **Configuración** | `#/configuracion` | Dos pestañas: **General** (nombre, descripción, contacto, logo y colores de marca aplicados en vivo) e **Integraciones** (hub de 11 conectores con modo demo, llaves cifradas, prueba de conexión real, OAuth y bitácora de auditoría). |
+| **PWA instalable** | — | `manifest.webmanifest`, service worker con caché del shell y assets (nunca `/api/`), iconos 192/512/maskable/apple, botón “Instalar app” en sidebar y menú móvil, indicador “Sin conexión · datos en caché”. |
 | **Mi rendimiento** | `#/mi-rendimiento` | Vista personal del vendedor: sus leads por etapa, ganados, valor del pipeline y alertas. |
 
 **Roles y permisos** (aplicados en backend con middleware y en la UI con rutas guardadas):
@@ -163,7 +164,10 @@ npm run seed
 ## 8. Verificación realizada
 
 - Pruebas E2E con Playwright (Chromium headless): login demo por rol (admin, marketing, gerencia, dirección, vendedor), navegación por todos los módulos, cambio de etapa, envío de mensaje, resumen IA, guardado y prueba de integración, modal 2FA con QR, alta de lead; viewport escritorio 1440×900 y móvil 390×844 (iPhone-like), sin errores de consola de la app.
-- Pruebas de API: health, login, RBAC (vendedor 403 en dashboards/export; marketing 403 guardando integraciones), guardado cifrado y prueba real de Twilio con credenciales inválidas (responde error controlado de Twilio), métricas de los 4 dashboards.
+- Pruebas de API: health, login, RBAC (vendedor 403 en dashboards/export; marketing 403 guardando integraciones), guardado cifrado y prueba real de Twilio con credenciales inválidas (responde error controlado de Twilio), métricas de los 4 dashboards, gastos fijos, configuración general, archivados y `stageDays`/`returnedCount`.
+- Auditoría responsiva automatizada con Playwright en **12 viewports** (320×568, 360×640, 375×667, 390×844, 412×915, 430×932, 768×1024, 1024×768, 1280×720, 1366×768, 1440×900, 1920×1080): 0 overflow horizontal, 0 controles táctiles <44 px, modales centrados en viewport tras scroll, sidebar 252↔78 px, header de chat móvil en una línea.
+- PWA verificada: service worker activo, manifest con iconos y shortcuts, chip offline funcional.
+- **Lógica pulida a partir del CRM anterior (solo lectura):** alertas de estancamiento y pronóstico en Pipeline, archivados y leads que regresan, gastos fijos de marketing sumados al CPL, configuración general/marca, citas en horario laboral y conteo de mensajes/IA activa en Conversaciones. La sesión de inspección fue de solo lectura y no se modificó nada en el sistema anterior.
 
 ---
 
